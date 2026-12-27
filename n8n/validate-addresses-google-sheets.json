@@ -1,0 +1,736 @@
+{
+  "name": "Validate Spanish addresses in Google Sheets with rúas",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Validate Spanish addresses in Google Sheets with rúas\n\n### How it works\n\nRun the workflow and it reads the addresses in a Google Sheet, checks each one with [rúas](https://ruas.xoa.dev) and writes the result next to it: the official address, postal code and coordinates, from official sources, and a status:\n\n- **ACCEPT**: found as written.\n- **CONFIRM**: found, but something differs. Read it back to the person.\n- **FIX**: something is missing or was not found. Ask for it again.\n\nRows to confirm or fix are also copied to a review tab, with the reason. Each row is saved as it is checked, so a stopped run continues where it left off; the row it stopped at may appear twice in the review tab.\n\nThe addresses are sent to rúas, under its [terms](https://ruas.xoa.dev/condiciones/) (in Spanish).\n\n### Setup\n\n1. In your sheet, name one tab `Addresses`, with the header `address` in its first row, and add an empty tab named `Review`. The result columns are created for you.\n2. Paste the URL of the sheet in **Set Sheet and Pace**.\n3. Select your Google Sheets credential in the three Google Sheets nodes.\n4. In **Validate Address**, create a Header Auth credential named `X-Api-Key` with your rúas key, which you [request by email](https://ruas.xoa.dev/api/). To try it without one, set **Authentication** to **None**.\n\n### Customization\n\nWith a key you can lower `wait_seconds` to 4; below that, you reach Google Sheets' own limit. To check a row again, clear its `ruas_status`.",
+        "height": 760,
+        "width": 480
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1240,
+        -260
+      ],
+      "id": "3b878279-a04d-447d-a093-2cb294d96259",
+      "name": "Overview"
+    },
+    {
+      "parameters": {
+        "content": "## Read the pending addresses\n\nTakes the rows that have an address and no `ruas_status` yet.",
+        "height": 400,
+        "width": 840,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -20
+      ],
+      "id": "699a36af-e2ec-4277-aafa-2350394bb236",
+      "name": "Section: Read"
+    },
+    {
+      "parameters": {
+        "content": "## Validate one address at a time\n\nAsks rúas about each address and turns its answer into the `ruas_` columns. A spent limit or a server error is retried three times, a minute apart. If it goes on, or the key is rejected, the run stops.",
+        "height": 680,
+        "width": 1160,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        -20
+      ],
+      "id": "c48fbe22-6123-40a5-a514-64e5149159bf",
+      "name": "Section: Validate"
+    },
+    {
+      "parameters": {
+        "content": "## Save and set aside\n\nCopies to the review tab what a person has to look at, then writes the result in its row, and waits before the next address to stay within the limit per minute.",
+        "height": 680,
+        "width": 1160,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        -20
+      ],
+      "id": "486b02d3-70af-44ee-ad56-c82f791828f4",
+      "name": "Section: Save"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        160
+      ],
+      "id": "10814ac2-3c70-48cb-a07b-2db4c09aba46",
+      "name": "Run Validation"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8caf64fa-7b46-49f3-adcc-3774e09e3a84",
+              "name": "sheet_url",
+              "value": "PASTE_YOUR_GOOGLE_SHEET_URL",
+              "type": "string"
+            },
+            {
+              "id": "3339d663-d4e7-47fa-a0b7-e9e43b7b7a2f",
+              "name": "addresses_tab",
+              "value": "Addresses",
+              "type": "string"
+            },
+            {
+              "id": "b5ecc578-5995-4ae5-ad67-1b91692ce526",
+              "name": "review_tab",
+              "value": "Review",
+              "type": "string"
+            },
+            {
+              "id": "d1074218-bbd9-4ef4-af0a-c3a0720e4214",
+              "name": "wait_seconds",
+              "value": 7,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -460,
+        160
+      ],
+      "id": "69da2d36-87c8-483e-ac92-1b2a974325bc",
+      "name": "Set Sheet and Pace"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Set Sheet and Pace').first().json.sheet_url }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Set Sheet and Pace').first().json.addresses_tab }}"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -260,
+        160
+      ],
+      "id": "b7e74a98-8e5e-44b0-a788-6e0558ec303e",
+      "name": "Read Addresses",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2318ea62-1e34-474f-a2ba-c444a079af31",
+              "leftValue": "={{ String($json.address ?? '').trim() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "580acb48-c1a9-46fe-a0a7-f690e2951b87",
+              "leftValue": "={{ $json.ruas_status ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -60,
+        160
+      ],
+      "id": "019fd5b2-b500-4858-aff3-8e3c13f73bd9",
+      "name": "Keep Pending Rows"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        220,
+        160
+      ],
+      "id": "59665243-622c-4048-af71-7a3cf8d474e5",
+      "name": "Loop Over Addresses"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ({\n  address: $('Loop Over Addresses').item.json.address,\n  attempt: $prevNode.name === 'Wait Before Retry' ? $('Count Attempt').first(0, $runIndex - 1).json.attempt + 1 : 1,\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        180
+      ],
+      "id": "67c55fb2-d133-4dfa-a1ad-8caa00632f6a",
+      "name": "Count Attempt"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ruas.xoa.dev/v1:validateAddress",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ address: { regionCode: 'ES', addressLines: [String($json.address).trim()] } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        180
+      ],
+      "id": "f5f58eb8-2fdb-4db0-a588-bd9afc051b05",
+      "name": "Validate Address",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f3ec2560-7e26-4f58-aff2-3fca8bf38b4e",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "47dd01cc-2398-437e-a674-b7e965b7ef09",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 400,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        180
+      ],
+      "id": "5c9f33d7-014e-464e-a45f-dce2d519d093",
+      "name": "Was It Checked?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e422d776-0955-417a-acba-a5c16a1c1905",
+              "leftValue": "={{ $('Count Attempt').item.json.attempt < 4 && ($json.statusCode === 429 || $json.statusCode >= 500) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        400
+      ],
+      "id": "f1da49cd-baf7-4981-adb9-faefa10d1808",
+      "name": "Worth Retrying?"
+    },
+    {
+      "parameters": {
+        "amount": 60
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        460
+      ],
+      "id": "8eb42a79-61f9-4218-a276-8b28ec6d00ef",
+      "name": "Wait Before Retry",
+      "webhookId": "165e6d21-e0a2-4c9e-ab32-ca05f90e0fa7"
+    },
+    {
+      "parameters": {
+        "errorMessage": "=rúas answered {{ $json.statusCode }}: {{ $json.data.match(/\"message\":\\s*\"([^\"]*)\"/)?.[1] ?? \"no details\" }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        480
+      ],
+      "id": "d934d9a6-b398-4649-a410-caa3027e6061",
+      "name": "Stop on API Error"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ (() => {\n  const { error, result = {}, attribution = '' } = JSON.parse($json.data);\n  const status = result.verdict?.possibleNextAction ?? 'FIX';\n  const address = result.address?.formattedAddress ?? '';\n  const reasons = (result.ruas?.diagnostics ?? []).map(({ component, reason, inputs, output }) =>\n    `${component}: ${reason}` + (inputs?.length ? ` (${inputs.join(', ')}${output ? ` → ${output}` : ''})` : ''));\n  if (error) reasons.unshift(error.message || 'address rejected');\n  else if (!address) reasons.unshift('address not found');\n  else if (result.verdict?.validationGranularity === 'LOCALITY') reasons.unshift('only the town was found');\n  if (!reasons.length && status !== 'ACCEPT') reasons.push('not confirmed as written');\n  // The point of an address to fix may be that of its street or its town.\n  const point = status === 'FIX' ? {} : result.geocode?.location ?? {};\n  return {\n    row_number: $('Loop Over Addresses').item.json.row_number,\n    ruas_status: status,\n    ruas_address: address,\n    ruas_postal_code: result.address?.postalAddress?.postalCode ?? '',\n    ruas_latitude: point.latitude ?? '',\n    ruas_longitude: point.longitude ?? '',\n    ruas_notes: reasons.join('; '),\n    ruas_attribution: attribution,\n  };\n})() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1080,
+        160
+      ],
+      "id": "582498bc-e90c-4636-a1c4-bebea1b9a02a",
+      "name": "Build Result"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Set Sheet and Pace').first().json.sheet_url }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Set Sheet and Pace').first().json.addresses_tab }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2160,
+        160
+      ],
+      "id": "73c7327b-09ab-4002-afe7-0317e61ad8e2",
+      "name": "Write Result to Row",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "87398b18-0771-46f7-adf9-ba805f4b5248",
+              "leftValue": "={{ $json.ruas_status }}",
+              "rightValue": "ACCEPT",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1420,
+        160
+      ],
+      "id": "22d1a324-4701-495e-af8d-536f7c99952f",
+      "name": "Needs Review?"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ (() => {\n  const { row_number, ...result } = $json;\n  return { row: row_number, address: $('Loop Over Addresses').item.json.address, ...result };\n})() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1600,
+        80
+      ],
+      "id": "9975396b-26ff-45ba-a297-d019a3010742",
+      "name": "Build Review Row"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Set Sheet and Pace').first().json.sheet_url }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Set Sheet and Pace').first().json.review_tab }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1780,
+        80
+      ],
+      "id": "e45fd107-7d38-4917-a9c6-689348176039",
+      "name": "Add to Review Tab",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ $('Build Result').item.json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1960,
+        80
+      ],
+      "id": "8eebb3ad-ea85-4231-aebe-001c00c9745e",
+      "name": "Back to Result"
+    },
+    {
+      "parameters": {
+        "amount": "={{ $('Set Sheet and Pace').first().json.wait_seconds }}"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2360,
+        160
+      ],
+      "id": "b3b1d803-82f7-480c-ac04-2a36d3355ee1",
+      "name": "Wait for Rate Limit",
+      "webhookId": "49256b98-19ab-4cbb-ae6e-031a03abe81b"
+    }
+  ],
+  "connections": {
+    "Run Validation": {
+      "main": [
+        [
+          {
+            "node": "Set Sheet and Pace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Sheet and Pace": {
+      "main": [
+        [
+          {
+            "node": "Read Addresses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Addresses": {
+      "main": [
+        [
+          {
+            "node": "Keep Pending Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Pending Rows": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Addresses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Addresses": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Count Attempt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Attempt": {
+      "main": [
+        [
+          {
+            "node": "Validate Address",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Address": {
+      "main": [
+        [
+          {
+            "node": "Was It Checked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was It Checked?": {
+      "main": [
+        [
+          {
+            "node": "Build Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Worth Retrying?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worth Retrying?": {
+      "main": [
+        [
+          {
+            "node": "Wait Before Retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop on API Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Retry": {
+      "main": [
+        [
+          {
+            "node": "Count Attempt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Result": {
+      "main": [
+        [
+          {
+            "node": "Needs Review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Review?": {
+      "main": [
+        [
+          {
+            "node": "Build Review Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write Result to Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Review Row": {
+      "main": [
+        [
+          {
+            "node": "Add to Review Tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to Review Tab": {
+      "main": [
+        [
+          {
+            "node": "Back to Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Back to Result": {
+      "main": [
+        [
+          {
+            "node": "Write Result to Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Result to Row": {
+      "main": [
+        [
+          {
+            "node": "Wait for Rate Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Rate Limit": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Addresses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
