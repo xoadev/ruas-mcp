@@ -4,8 +4,8 @@
 official form, with its postal code and its point on the map, and says what to check in it. It works
 from official sources, in the languages of Spain.
 
-This repository explains how to connect it to AI agents and to n8n. rúas is a hosted service: there
-is nothing to install, and its code is not here.
+This repository explains how to connect it to AI agents and to n8n, and has a skill to validate
+lists. rúas is a hosted service, and its code is not here.
 
 ## Connect your agent
 
@@ -92,6 +92,12 @@ With a key in the `RUAS_API_KEY` environment variable, add this next to `url`:
 workflow that checks the addresses in a Google Sheet, writes the result in each row and copies to
 another tab the ones a person has to confirm or fix. Import it into n8n and follow the note on its
 canvas.
+
+## Validate a CSV or Excel file with an agent
+
+[`validate-spanish-addresses`](skills/validate-spanish-addresses/SKILL.md) is a skill to check a
+whole list: it writes a copy of the file with the result of each row. Install it with
+`npx skills add xoadev/ruas-mcp` and ask your agent to validate the addresses of the file.
 
 ## Documentation
 
