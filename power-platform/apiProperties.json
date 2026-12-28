@@ -1,0 +1,23 @@
+{
+  "properties": {
+    "connectionParameters": {
+      "api_key": {
+        "type": "securestring",
+        "uiDefinition": {
+          "displayName": "API key",
+          "description": "Your rúas key. It is free: ask for it at hello@xoa.dev.",
+          "tooltip": "Provide your rúas key. A key from another service does not work.",
+          "constraints": {
+            "tabIndex": 2,
+            "clearText": false,
+            "required": "true"
+          }
+        }
+      }
+    },
+    "iconBrandColor": "#15803D",
+    "capabilities": [],
+    "publisher": "XOA Desarrollo",
+    "stackOwner": "XOA Desarrollo"
+  }
+}
