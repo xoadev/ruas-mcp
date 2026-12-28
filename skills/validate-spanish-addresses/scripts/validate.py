@@ -15,6 +15,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 URL = "https://ruas.xoa.dev/v1:validateAddress"
@@ -31,42 +32,72 @@ COLUMNS = [
 ]
 
 
-class CsvFile:
-    sheets = None
+SEPARATORS = {",": "comma", ";": "semicolon", "\t": "tab", "|": "vertical bar"}
 
-    def __init__(self, path, _sheet):
+
+class CsvFile:
+    def __init__(self, path, _sheet, header_row):
         data = path.read_bytes()
-        try:
-            text = data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = data.decode("cp1252")
-        first = text.partition("\n")[0]
-        self.delimiter = max(",;\t|", key=first.count)
-        # Without any in the first line there is a single column, and its commas are of the addresses.
-        read_with = self.delimiter if self.delimiter in first else "\t"
-        self.rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=read_with))
+        for encoding in ("utf-8-sig", "cp1252"):
+            try:
+                content = data.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                content = "\0"
+        if "\0" in content:
+            sys.exit(f"{path} is neither UTF-8 nor Windows-1252 text: save it as UTF-8 and try again.")
+
+        # The separator is the one that splits the header into most columns; in a tie, the one that
+        # splits most rows like it.
+        best = (0, 0)
+        for separator in SEPARATORS:
+            try:
+                rows = list(csv.reader(io.StringIO(content, newline=""), delimiter=separator))
+            except csv.Error:
+                continue
+            columns = max(map(len, rows[max(header_row - 1, 0) :][:1]), default=0)
+            score = (columns, sum(len(row) == columns for row in rows))
+            if score > best:
+                best, self.rows, self.separator = score, rows, separator
+        if not best[0]:
+            sys.exit(f"{path} has nothing in row {header_row or 1}, or cannot be read as CSV. See --header-row.")
+        self.about = f"Separator: {SEPARATORS[self.separator]}"
+        if best[0] == 1:
+            self.about = "Separator: none in the header, so there is a single column"
+            rows = csv.reader(io.StringIO(content, newline=""), delimiter="\t")
+            self.rows = [["\t".join(row)] if row else [] for row in rows]
+            self.separator = "\t" if path.suffix.lower() == ".tsv" else ","
 
     def write(self, first_column, results, path):
         for row, values in zip(self.rows, results):
             if values:
                 row += [""] * (first_column + len(values) - len(row))
-                row[first_column : first_column + len(values)] = values
+                row[first_column : first_column + len(values)] = map(self.escape, values)
         # With its mark, Excel reads it as UTF-8.
         with open(path, "w", encoding="utf-8-sig", newline="") as file:
-            csv.writer(file, delimiter=self.delimiter).writerows(self.rows)
+            csv.writer(file, delimiter=self.separator).writerows(self.rows)
+
+    @staticmethod
+    def escape(value):
+        """With an apostrophe, a spreadsheet does not take a text for a formula."""
+        return "'" + value if isinstance(value, str) and value.startswith(("=", "+", "-", "@")) else value
 
 
 class ExcelFile:
-    def __init__(self, path, sheet):
+    def __init__(self, path, sheet, _header_row):
         try:
             import openpyxl
         except ImportError:
             sys.exit("Excel files need the Python package openpyxl, which is not installed.")
         # Once with the formulas, to keep them in the copy, and once with their values.
-        self.book = openpyxl.load_workbook(path)
+        try:
+            self.book = openpyxl.load_workbook(path)
+        except (zipfile.BadZipFile, KeyError):
+            sys.exit(f"{path} is not a valid .xlsx file, or has a password.")
         self.sheets = [s.title for s in self.book.worksheets]
         if sheet and sheet not in self.sheets:
             sys.exit(f"There is no sheet «{sheet}». Sheets: {', '.join(self.sheets)}")
+        self.about = f"Sheets: {', '.join(self.sheets)}"
         self.sheet = self.book[sheet or self.sheets[0]]
         values = openpyxl.load_workbook(path, data_only=True)[self.sheet.title]
         self.rows = [list(row) for row in values.iter_rows(values_only=True)]
@@ -87,7 +118,10 @@ class ExcelFile:
     def write(self, first_column, results, path):
         for number, values in enumerate(results, 1):
             for column, value in enumerate(values or [], first_column + 1):
-                self.sheet.cell(number, column).value = value
+                cell = self.sheet.cell(number, column)
+                cell.value = None if value == "" else value
+                if cell.value and isinstance(value, str):
+                    cell.data_type = "s"  # Never a formula.
         self.book.save(path)
 
 
@@ -135,6 +169,16 @@ def parse(body):
     return answer if isinstance(answer, dict) else {}
 
 
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    """A redirect would take the key to another server: it is an error like any other."""
+
+    def redirect_request(self, *_):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirects)
+
+
 def ask(address, key):
     """The API's answer: with `result`, or with `error` if it refuses this address."""
     headers = {"Content-Type": "application/json", "User-Agent": "ruas-validate-spanish-addresses"}
@@ -146,31 +190,60 @@ def ask(address, key):
             print(f"{problem}. Trying again in {RETRY_WAIT} s.", file=sys.stderr, flush=True)
             time.sleep(RETRY_WAIT)
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            try:
+                response = OPENER.open(request, timeout=30)
+            except urllib.error.HTTPError as error:
+                response = error
+            with response:
+                code = response.getcode()
                 answer = parse(response.read())
-            if "result" in answer:
+        except (OSError, http.client.HTTPException) as error:
+            problem = f"The connection to rúas failed: {error}"
+            continue
+        if code == 200:
+            if isinstance(answer.get("result"), dict):
                 return answer
             problem = "rúas gave an answer that is not valid"
-        except urllib.error.HTTPError as error:
-            details = parse(error.read()).get("error")
-            message = details.get("message") if isinstance(details, dict) else "no details"
-            if error.code in (400, 413):
-                return {"error": message or "address refused"}
-            problem = f"rúas answered {error.code}: {message}".rstrip(".")
-            if error.code != 429 and error.code < 500:
-                break
-        except (OSError, http.client.HTTPException) as error:
-            problem = f"rúas cannot be reached: {error}"
+            continue
+        message = clean(section(answer, "error").get("message"))
+        if code == 413:
+            return {"error": "the address is too long"}
+        if code == 400:
+            return {"error": message or "address refused"}
+        problem = f"rúas answered {code}: {message or 'no details'}".rstrip(".")
+        if code != 429 and code < 500:
+            break
     sys.exit(f"{problem}. What is done is saved: run the same command to continue.")
+
+
+def section(answer, name):
+    value = answer.get(name)
+    return value if isinstance(value, dict) else {}
+
+
+def clean(value):
+    """A text of the API in one line, without control characters."""
+    return "".join(filter(str.isprintable, text(value)))
+
+
+def explain(diagnostic):
+    """A reason of the API, which may add codes and fields: what is not known is written as it comes."""
+    if not isinstance(diagnostic, dict):
+        return clean(diagnostic)
+    inputs = diagnostic.get("inputs")
+    said = ", ".join(map(clean, inputs)) if isinstance(inputs, list) else clean(inputs)
+    change = " → ".join(filter(None, (said, clean(diagnostic.get("output")))))
+    reason = ": ".join(filter(None, (clean(diagnostic.get("component")), clean(diagnostic.get("reason")))))
+    return " ".join(filter(None, (reason, change and f"({change})")))
 
 
 def summarize(answer):
     """The values of COLUMNS for an answer of the API."""
-    result = answer.get("result", {})
-    verdict = result.get("verdict", {})
-    status = verdict.get("possibleNextAction", "FIX")
-    address = result.get("address", {})
-    official = address.get("formattedAddress", "")
+    result = section(answer, "result")
+    verdict = section(result, "verdict")
+    status = clean(verdict.get("possibleNextAction")) or "FIX"
+    address = section(result, "address")
+    official = clean(address.get("formattedAddress"))
     notes = []
     if "error" in answer:
         notes.append(answer["error"])
@@ -178,22 +251,23 @@ def summarize(answer):
         notes.append("address not found")
     elif verdict.get("validationGranularity") == "LOCALITY":
         notes.append("only the town was found")
-    for reason in result.get("ruas", {}).get("diagnostics", []):
-        said = ", ".join(reason.get("inputs", []))
-        change = " → ".join(filter(None, (said, reason.get("output"))))
-        notes.append(f"{reason['component']}: {reason['reason']}" + (f" ({change})" if change else ""))
+    diagnostics = section(result, "ruas").get("diagnostics")
+    notes += filter(None, map(explain, diagnostics if isinstance(diagnostics, list) else []))
     if not notes and status != "ACCEPT":
         notes.append("not confirmed as written")
     # The point of an address to fix may be that of its street or its town.
-    point = {} if status == "FIX" else result.get("geocode", {}).get("location", {})
+    point = {} if status == "FIX" else section(section(result, "geocode"), "location")
+    latitude, longitude = (
+        value if isinstance(value, (int, float)) else "" for value in (point.get("latitude"), point.get("longitude"))
+    )
     return [
         status,
         official,
-        address.get("postalAddress", {}).get("postalCode") or "",
-        point.get("latitude", ""),
-        point.get("longitude", ""),
+        clean(section(address, "postalAddress").get("postalCode")),
+        latitude,
+        longitude,
         "; ".join(notes),
-        answer.get("attribution", ""),
+        clean(answer.get("attribution")),
     ]
 
 
@@ -210,8 +284,7 @@ def read_progress(path):
 
 
 def describe(table, header, first_row):
-    if table.sheets:
-        print("Sheets:", ", ".join(table.sheets))
+    print(table.about)
     print(f"Rows: {len(table.rows) - first_row}\nColumns, with their first values:")
     for i, title in enumerate(header):
         values = [text(row[i]) for row in table.rows[first_row : first_row + 3] if i < len(row)]
@@ -240,7 +313,7 @@ def main():
         sys.exit(f"There is no file {args.file}")
     if args.header_row < 0 or (args.per_minute is not None and args.per_minute < 1):
         sys.exit("--header-row cannot be negative, and --per-minute has to be at least 1.")
-    table = readers[suffix](args.file, args.sheet)
+    table = readers[suffix](args.file, args.sheet, args.header_row)
     first_row = args.header_row
     width = max((i for row in table.rows for i, value in enumerate(row, 1) if text(value)), default=0)
     header = list(table.rows[first_row - 1]) if 0 < first_row <= len(table.rows) else []
@@ -277,7 +350,10 @@ def main():
     print(f"Time: about {len(queries) * interval / 60:.0f} min")
     print(f"Result: {output}")
     if not args.run:
-        print("Nothing has been sent. With --run, these addresses are sent to rúas (https://ruas.xoa.dev/condiciones/).")
+        print(
+            "Nothing has been sent. With --run, these columns are sent to rúas, which keeps each query for 30 days "
+            "(https://ruas.xoa.dev/condiciones/). They must hold no names or other personal data."
+        )
         return
 
     with open(progress, "a", encoding="utf-8") as file:
