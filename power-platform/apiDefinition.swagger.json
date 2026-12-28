@@ -1,0 +1,941 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "rúas",
+    "description": "Turns an address in Spain, as someone wrote or dictated it, into its official form, with its postal code and its point on the map, and says what to check in it. It works from official sources, in the languages of Spain.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "rúas",
+      "url": "https://ruas.xoa.dev/",
+      "email": "hello@xoa.dev"
+    }
+  },
+  "host": "ruas.xoa.dev",
+  "basePath": "/",
+  "schemes": [
+    "https"
+  ],
+  "consumes": [
+    "application/json"
+  ],
+  "produces": [
+    "application/json"
+  ],
+  "paths": {
+    "/v1:validateAddress": {
+      "post": {
+        "summary": "Validate an address",
+        "description": "Finds the official form of an address in Spain and says whether to accept it, to confirm it with the person or to fix it, and why.",
+        "operationId": "ValidateAddress",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/ValidateRequest"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The validation.",
+            "schema": {
+              "$ref": "#/definitions/ValidateResponse"
+            }
+          },
+          "400": {
+            "description": "The address is missing, is over 300 bytes or 25 words, or the request is not valid.",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "403": {
+            "description": "The key is not valid.",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "413": {
+            "description": "The request is over 16 KB."
+          },
+          "429": {
+            "description": "Past the requests of a minute or of the month.",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          },
+          "500": {
+            "description": "The search failed.",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/maps/api/geocode/json": {
+      "get": {
+        "summary": "Geocode an address",
+        "description": "Finds the point on the map of an address in Spain, with its official form and its postal code. It gives up to five addresses, the best one first.",
+        "operationId": "GeocodeAddress",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "x-ms-summary": "Address",
+            "description": "The address as it was written or dictated, such as Calle Alcalá 12, Madrid. Up to 300 bytes and 25 words.",
+            "x-ms-visibility": "important"
+          },
+          {
+            "name": "components",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "x-ms-summary": "Filters",
+            "description": "Where to search, as name:value pairs separated by a vertical bar, such as locality:Madrid|postal_code:28014. The names are locality, postal_code, administrative_area and country.",
+            "x-ms-visibility": "advanced"
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "x-ms-summary": "Language",
+            "description": "The ISO 639 code of the language of the names, such as es, gl, ca or eu. It is used where the place has an official name in it.",
+            "x-ms-visibility": "advanced"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The addresses found, or the error in the status.",
+            "schema": {
+              "$ref": "#/definitions/GeocodeResponse"
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "ValidateRequest": {
+      "type": "object",
+      "description": "The address to validate.",
+      "required": [
+        "address"
+      ],
+      "properties": {
+        "address": {
+          "type": "object",
+          "x-ms-summary": "Address",
+          "description": "The address, in one line or with its parts apart.",
+          "required": [
+            "regionCode",
+            "addressLines"
+          ],
+          "properties": {
+            "regionCode": {
+              "type": "string",
+              "x-ms-summary": "Country Code",
+              "description": "The country of the address. Only Spain is supported.",
+              "enum": [
+                "ES"
+              ],
+              "default": "ES",
+              "x-ms-visibility": "internal"
+            },
+            "addressLines": {
+              "type": "array",
+              "x-ms-summary": "Address Lines",
+              "description": "The address as it was written or dictated, in one or more lines. Up to 300 bytes and 25 words, with the parts below.",
+              "items": {
+                "type": "string",
+                "x-ms-summary": "Address Line",
+                "description": "A line of the address, such as Calle Alcalá 12, Madrid."
+              },
+              "x-ms-visibility": "important"
+            },
+            "postalCode": {
+              "type": "string",
+              "x-ms-summary": "Postal Code",
+              "description": "The postal code, if it is not in the lines.",
+              "x-ms-visibility": "important"
+            },
+            "locality": {
+              "type": "string",
+              "x-ms-summary": "Town",
+              "description": "The town, if it is not in the lines.",
+              "x-ms-visibility": "important"
+            },
+            "administrativeArea": {
+              "type": "string",
+              "x-ms-summary": "Province",
+              "description": "The province or the autonomous community, if it is not in the lines.",
+              "x-ms-visibility": "advanced"
+            }
+          }
+        }
+      }
+    },
+    "ValidateResponse": {
+      "type": "object",
+      "description": "The validation of an address.",
+      "properties": {
+        "result": {
+          "type": "object",
+          "description": "The result of the validation.",
+          "properties": {
+            "verdict": {
+              "$ref": "#/definitions/ValidationVerdict"
+            },
+            "address": {
+              "$ref": "#/definitions/ValidatedAddress"
+            },
+            "geocode": {
+              "$ref": "#/definitions/ValidatedGeocode"
+            },
+            "ruas": {
+              "$ref": "#/definitions/ValidationDetails"
+            }
+          }
+        },
+        "responseId": {
+          "type": "string",
+          "x-ms-summary": "Response ID",
+          "description": "The identifier of this response."
+        },
+        "attribution": {
+          "type": "string",
+          "x-ms-summary": "Attribution",
+          "description": "The sources of the answer, to cite where it is shown."
+        }
+      }
+    },
+    "ValidationVerdict": {
+      "type": "object",
+      "description": "The summary of the validation.",
+      "properties": {
+        "possibleNextAction": {
+          "type": "string",
+          "x-ms-summary": "Next Action",
+          "description": "What to do with the address. ACCEPT: the street, the number and the town are there, as said; the floor is never checked. CONFIRM: an address, but something is not as said or could be read otherwise, so read it back to the person. FIX: a part is missing, not found, or could be several streets, so ask for it; the diagnostics say which.",
+          "enum": [
+            "ACCEPT",
+            "CONFIRM",
+            "FIX"
+          ]
+        },
+        "addressComplete": {
+          "type": "boolean",
+          "x-ms-summary": "Address Complete",
+          "description": "The street and its number are found, the town is known and nothing is left unread. Only when true."
+        },
+        "inputGranularity": {
+          "type": "string",
+          "x-ms-summary": "Input Granularity",
+          "description": "How far what was said goes: the floor, the number, the street, the town, or none of them.",
+          "enum": [
+            "SUB_PREMISE",
+            "PREMISE",
+            "ROUTE",
+            "LOCALITY",
+            "OTHER"
+          ]
+        },
+        "validationGranularity": {
+          "type": "string",
+          "x-ms-summary": "Validation Granularity",
+          "description": "How far the answer is confirmed: the number, the street, the town, or nothing.",
+          "enum": [
+            "PREMISE",
+            "ROUTE",
+            "LOCALITY",
+            "OTHER"
+          ]
+        },
+        "geocodeGranularity": {
+          "type": "string",
+          "x-ms-summary": "Geocode Granularity",
+          "description": "What the point is: the one of the number, one worked out between its neighbours, the one of the street, the one of the town, or none.",
+          "enum": [
+            "PREMISE",
+            "PREMISE_PROXIMITY",
+            "ROUTE",
+            "LOCALITY",
+            "OTHER"
+          ]
+        },
+        "hasUnconfirmedComponents": {
+          "type": "boolean",
+          "x-ms-summary": "Has Unconfirmed Components",
+          "description": "Some part of the answer is not confirmed. Only when true."
+        },
+        "hasInferredComponents": {
+          "type": "boolean",
+          "x-ms-summary": "Has Inferred Components",
+          "description": "Some part was not said, but deduced. It also comes in an ordinary ACCEPT, so decide by the next action. Only when true."
+        },
+        "hasReplacedComponents": {
+          "type": "boolean",
+          "x-ms-summary": "Has Replaced Components",
+          "description": "Some part is not the one said; the diagnostics say which. Only when true."
+        },
+        "hasSpellCorrectedComponents": {
+          "type": "boolean",
+          "x-ms-summary": "Has Spell Corrected Components",
+          "description": "A typo was corrected in the street or the town. Only when true."
+        }
+      }
+    },
+    "ValidatedAddress": {
+      "type": "object",
+      "description": "The official address.",
+      "properties": {
+        "formattedAddress": {
+          "type": "string",
+          "x-ms-summary": "Formatted Address",
+          "description": "The official address on one line. Empty when nothing was found."
+        },
+        "postalAddress": {
+          "type": "object",
+          "description": "The official address, in fields.",
+          "properties": {
+            "regionCode": {
+              "type": "string",
+              "x-ms-summary": "Official Country Code",
+              "description": "The country code, ES."
+            },
+            "postalCode": {
+              "type": "string",
+              "x-ms-summary": "Official Postal Code",
+              "description": "The official postal code of the address."
+            },
+            "administrativeArea": {
+              "type": "string",
+              "x-ms-summary": "Official Province",
+              "description": "The province."
+            },
+            "locality": {
+              "type": "string",
+              "x-ms-summary": "Official Town",
+              "description": "The town."
+            },
+            "addressLines": {
+              "type": "array",
+              "x-ms-summary": "Official Address Lines",
+              "description": "The street, the number and the floor.",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "addressComponents": {
+          "type": "array",
+          "x-ms-summary": "Address Components",
+          "description": "The parts of the official address.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "componentName": {
+                "type": "object",
+                "description": "The name of the part.",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "x-ms-summary": "Component Text",
+                    "description": "The part, written as in the formatted address. A street number is not always figures alone, such as 5B, or km 581 on a road."
+                  }
+                }
+              },
+              "componentType": {
+                "type": "string",
+                "x-ms-summary": "Component Type",
+                "description": "The type of the part, such as route, street_number, postal_code or locality."
+              },
+              "confirmationLevel": {
+                "type": "string",
+                "x-ms-summary": "Confirmation Level",
+                "description": "How sure the part is.",
+                "enum": [
+                  "CONFIRMED",
+                  "UNCONFIRMED_BUT_PLAUSIBLE",
+                  "UNCONFIRMED_AND_SUSPICIOUS"
+                ]
+              },
+              "inferred": {
+                "type": "boolean",
+                "x-ms-summary": "Inferred",
+                "description": "The part was not said, but deduced. Only when true."
+              },
+              "spellCorrected": {
+                "type": "boolean",
+                "x-ms-summary": "Spell Corrected",
+                "description": "A typo was corrected in the part. Only when true."
+              },
+              "replaced": {
+                "type": "boolean",
+                "x-ms-summary": "Replaced",
+                "description": "The part is not the one said. Only when true."
+              }
+            }
+          }
+        },
+        "missingComponentTypes": {
+          "type": "array",
+          "x-ms-summary": "Missing Component Types",
+          "description": "The parts that were not said, or a street that was not found. Absent when there are none.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unconfirmedComponentTypes": {
+          "type": "array",
+          "x-ms-summary": "Unconfirmed Component Types",
+          "description": "The parts of the answer that are not confirmed. Absent when there are none.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unresolvedTokens": {
+          "type": "array",
+          "x-ms-summary": "Unresolved Words",
+          "description": "The words that were read as no part of the address. Absent when there are none.",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "LatLng": {
+      "type": "object",
+      "description": "A point on the map.",
+      "properties": {
+        "latitude": {
+          "type": "number",
+          "format": "double",
+          "x-ms-summary": "Latitude",
+          "description": "The latitude, in degrees."
+        },
+        "longitude": {
+          "type": "number",
+          "format": "double",
+          "x-ms-summary": "Longitude",
+          "description": "The longitude, in degrees."
+        }
+      }
+    },
+    "ValidatedGeocode": {
+      "type": "object",
+      "description": "The point of the address on the map. Absent when nothing was found.",
+      "properties": {
+        "location": {
+          "$ref": "#/definitions/LatLng"
+        },
+        "bounds": {
+          "type": "object",
+          "description": "A box around the address.",
+          "properties": {
+            "low": {
+              "$ref": "#/definitions/LatLng"
+            },
+            "high": {
+              "$ref": "#/definitions/LatLng"
+            }
+          }
+        },
+        "placeId": {
+          "type": "string",
+          "x-ms-summary": "Place ID",
+          "description": "The identifier of the place in rúas."
+        },
+        "placeTypes": {
+          "type": "array",
+          "x-ms-summary": "Place Types",
+          "description": "What the answer is, such as street_address, route or locality.",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ValidationDetails": {
+      "type": "object",
+      "description": "What rúas adds: how each part came out and why. Absent when nothing was found.",
+      "properties": {
+        "verdict": {
+          "$ref": "#/definitions/PartsVerdict"
+        },
+        "diagnostics": {
+          "type": "array",
+          "x-ms-summary": "Diagnostics",
+          "description": "What is not as it was said. Empty when there is nothing to check.",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
+          }
+        },
+        "names": {
+          "type": "object",
+          "description": "The official names of the answer.",
+          "properties": {
+            "route": {
+              "type": "array",
+              "x-ms-summary": "Street Names",
+              "description": "The official names of the street.",
+              "items": {
+                "$ref": "#/definitions/OfficialName"
+              }
+            }
+          }
+        },
+        "alternatives": {
+          "type": "array",
+          "x-ms-summary": "Alternatives",
+          "description": "The other addresses that fit, when the street or the town is ambiguous. Absent when there are none.",
+          "items": {
+            "$ref": "#/definitions/Alternative"
+          }
+        }
+      }
+    },
+    "PartsVerdict": {
+      "type": "object",
+      "description": "How each part of what was said came out.",
+      "required": [
+        "locality",
+        "complete"
+      ],
+      "properties": {
+        "route": {
+          "type": "string",
+          "x-ms-summary": "Street Verdict",
+          "description": "How the street came out. Absent when none was said.",
+          "enum": [
+            "confirmed",
+            "spell_corrected",
+            "replaced",
+            "partial",
+            "ambiguous",
+            "missing"
+          ]
+        },
+        "street_number": {
+          "type": "string",
+          "x-ms-summary": "Street Number Verdict",
+          "description": "How the number came out.",
+          "enum": [
+            "confirmed",
+            "interpolated",
+            "unconfirmed",
+            "missing"
+          ]
+        },
+        "postal_code": {
+          "type": "string",
+          "x-ms-summary": "Postal Code Verdict",
+          "description": "How the postal code came out. When it was not said, it is inferred.",
+          "enum": [
+            "confirmed",
+            "inferred",
+            "replaced"
+          ]
+        },
+        "locality": {
+          "type": "string",
+          "x-ms-summary": "Town Verdict",
+          "description": "How the town came out. When it was not said and only one fits, it is inferred.",
+          "enum": [
+            "confirmed",
+            "spell_corrected",
+            "inferred",
+            "ambiguous"
+          ]
+        },
+        "subpremise": {
+          "type": "string",
+          "x-ms-summary": "Floor Verdict",
+          "description": "The floor and the door are kept as said and never checked. Absent when not said.",
+          "enum": [
+            "unconfirmed"
+          ]
+        },
+        "unresolved": {
+          "type": "boolean",
+          "x-ms-summary": "Has Unresolved Words",
+          "description": "Words that are no part of the address remain. Only when true."
+        },
+        "number_doubted": {
+          "type": "boolean",
+          "x-ms-summary": "Number Doubted",
+          "description": "Several numbers were said, or a house number that on that road is a kilometre. Only when true."
+        },
+        "complete": {
+          "type": "boolean",
+          "x-ms-summary": "Complete",
+          "description": "The street is found, its number is confirmed or interpolated, the town is known and nothing is left unread."
+        }
+      }
+    },
+    "Diagnostic": {
+      "type": "object",
+      "description": "A reason to check a part of the address.",
+      "required": [
+        "component",
+        "reason"
+      ],
+      "properties": {
+        "component": {
+          "type": "string",
+          "x-ms-summary": "Diagnostic Component",
+          "description": "The part of the address: route, street_number, postal_code, locality or subpremise."
+        },
+        "reason": {
+          "type": "string",
+          "x-ms-summary": "Diagnostic Reason",
+          "description": "The reason, a stable code: replaced, spell_corrected, partial, ambiguous, missing, interpolated, not_found, conflicting_numbers or unresolved. New codes may be added, so ignore one that is not known."
+        },
+        "inputs": {
+          "type": "array",
+          "x-ms-summary": "Diagnostic Inputs",
+          "description": "What was said, in order. Absent when not known.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "output": {
+          "type": "string",
+          "x-ms-summary": "Diagnostic Output",
+          "description": "The value that results. Only for a correction or a replacement."
+        }
+      }
+    },
+    "OfficialName": {
+      "type": "object",
+      "description": "An official name.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "x-ms-summary": "Official Name",
+          "description": "The name."
+        },
+        "lang": {
+          "type": "string",
+          "x-ms-summary": "Name Language",
+          "description": "The ISO 639 code of its language, such as es, gl, ca or eu. Absent when not known."
+        },
+        "matched": {
+          "type": "boolean",
+          "x-ms-summary": "Name Matched",
+          "description": "The name is the one that was said. Only when true."
+        }
+      }
+    },
+    "Alternative": {
+      "type": "object",
+      "description": "Another address that fits.",
+      "properties": {
+        "formattedAddress": {
+          "type": "string",
+          "x-ms-summary": "Alternative Formatted Address",
+          "description": "The official address on one line."
+        },
+        "placeId": {
+          "type": "string",
+          "x-ms-summary": "Alternative Place ID",
+          "description": "The identifier of the place in rúas."
+        },
+        "locationType": {
+          "type": "string",
+          "x-ms-summary": "Alternative Location Type",
+          "description": "How precise its point is.",
+          "enum": [
+            "ROOFTOP",
+            "RANGE_INTERPOLATED",
+            "GEOMETRIC_CENTER",
+            "APPROXIMATE"
+          ]
+        },
+        "attributions": {
+          "type": "array",
+          "x-ms-summary": "Alternative Attributions",
+          "description": "The sources of this address, to cite where it is shown.",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "GeocodeResponse": {
+      "type": "object",
+      "description": "The addresses found.",
+      "properties": {
+        "status": {
+          "type": "string",
+          "x-ms-summary": "Status",
+          "description": "The outcome. OK: found. ZERO_RESULTS: nothing found. INVALID_REQUEST: the address is empty or too long, or a filter is not valid. REQUEST_DENIED: the key is not valid. OVER_QUERY_LIMIT: past the requests of a minute or of the month. UNKNOWN_ERROR: the search failed.",
+          "enum": [
+            "OK",
+            "ZERO_RESULTS",
+            "INVALID_REQUEST",
+            "NOT_FOUND",
+            "REQUEST_DENIED",
+            "OVER_QUERY_LIMIT",
+            "UNKNOWN_ERROR"
+          ]
+        },
+        "error_message": {
+          "type": "string",
+          "x-ms-summary": "Error Message",
+          "description": "What went wrong, for a developer. Absent when the status is OK or ZERO_RESULTS."
+        },
+        "results": {
+          "type": "array",
+          "x-ms-summary": "Results",
+          "description": "Up to five addresses, the best one first.",
+          "items": {
+            "$ref": "#/definitions/GeocodeResult"
+          }
+        },
+        "attribution": {
+          "type": "string",
+          "x-ms-summary": "Attribution",
+          "description": "The sources of the answer, to cite where it is shown."
+        }
+      }
+    },
+    "GeocodeResult": {
+      "type": "object",
+      "description": "An address found.",
+      "properties": {
+        "formatted_address": {
+          "type": "string",
+          "x-ms-summary": "Formatted Address",
+          "description": "The official address on one line."
+        },
+        "geometry": {
+          "type": "object",
+          "description": "Where the address is.",
+          "properties": {
+            "location": {
+              "$ref": "#/definitions/Point"
+            },
+            "location_type": {
+              "type": "string",
+              "x-ms-summary": "Location Type",
+              "description": "How precise the point is. ROOFTOP: the one of the number. RANGE_INTERPOLATED: worked out between its neighbours. GEOMETRIC_CENTER: the centre of the street. APPROXIMATE: the centre of the town or of the postal code.",
+              "enum": [
+                "ROOFTOP",
+                "RANGE_INTERPOLATED",
+                "GEOMETRIC_CENTER",
+                "APPROXIMATE"
+              ]
+            },
+            "viewport": {
+              "type": "object",
+              "description": "A box around the address.",
+              "properties": {
+                "northeast": {
+                  "$ref": "#/definitions/Point"
+                },
+                "southwest": {
+                  "$ref": "#/definitions/Point"
+                }
+              }
+            }
+          }
+        },
+        "partial_match": {
+          "type": "boolean",
+          "x-ms-summary": "Partial Match",
+          "description": "The address is not exactly the one said. Only when true."
+        },
+        "place_id": {
+          "type": "string",
+          "x-ms-summary": "Place ID",
+          "description": "The identifier of the place in rúas."
+        },
+        "types": {
+          "type": "array",
+          "x-ms-summary": "Types",
+          "description": "What the answer is, such as street_address, route, locality or postal_code.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "address_components": {
+          "type": "array",
+          "x-ms-summary": "Address Components",
+          "description": "The parts of the address.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "long_name": {
+                "type": "string",
+                "x-ms-summary": "Component Long Name",
+                "description": "The full name of the part."
+              },
+              "short_name": {
+                "type": "string",
+                "x-ms-summary": "Component Short Name",
+                "description": "The short name of the part: ES for the country, and the full name for the rest."
+              },
+              "types": {
+                "type": "array",
+                "x-ms-summary": "Component Types",
+                "description": "The types of the part, such as route, street_number, postal_code or locality.",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "ruas": {
+          "$ref": "#/definitions/GeocodeDetails"
+        }
+      }
+    },
+    "Point": {
+      "type": "object",
+      "description": "A point on the map.",
+      "properties": {
+        "lat": {
+          "type": "number",
+          "format": "double",
+          "x-ms-summary": "Latitude",
+          "description": "The latitude, in degrees."
+        },
+        "lng": {
+          "type": "number",
+          "format": "double",
+          "x-ms-summary": "Longitude",
+          "description": "The longitude, in degrees."
+        }
+      }
+    },
+    "GeocodeDetails": {
+      "type": "object",
+      "description": "What rúas adds: how each part came out and why, and the official names.",
+      "properties": {
+        "ine": {
+          "type": "string",
+          "x-ms-summary": "Municipality Code",
+          "description": "The official five-digit code of the municipality."
+        },
+        "names": {
+          "type": "object",
+          "description": "The official names of the answer, in each official language.",
+          "properties": {
+            "route": {
+              "type": "array",
+              "x-ms-summary": "Street Names",
+              "description": "The official names of the street.",
+              "items": {
+                "$ref": "#/definitions/OfficialName"
+              }
+            },
+            "locality": {
+              "type": "array",
+              "x-ms-summary": "Town Names",
+              "description": "The official names of the town.",
+              "items": {
+                "$ref": "#/definitions/OfficialName"
+              }
+            },
+            "administrative_area_level_2": {
+              "type": "array",
+              "x-ms-summary": "Province Names",
+              "description": "The official names of the province.",
+              "items": {
+                "$ref": "#/definitions/OfficialName"
+              }
+            },
+            "administrative_area_level_1": {
+              "type": "array",
+              "x-ms-summary": "Autonomous Community Names",
+              "description": "The official names of the autonomous community.",
+              "items": {
+                "$ref": "#/definitions/OfficialName"
+              }
+            }
+          }
+        },
+        "verdict": {
+          "$ref": "#/definitions/PartsVerdict"
+        },
+        "diagnostics": {
+          "type": "array",
+          "x-ms-summary": "Diagnostics",
+          "description": "What is not as it was said. Absent when there is nothing to check.",
+          "items": {
+            "$ref": "#/definitions/Diagnostic"
+          }
+        }
+      }
+    },
+    "Error": {
+      "type": "object",
+      "description": "An error.",
+      "properties": {
+        "error": {
+          "type": "object",
+          "description": "The details of the error.",
+          "properties": {
+            "code": {
+              "type": "integer",
+              "format": "int32",
+              "x-ms-summary": "Error Code",
+              "description": "The HTTP status."
+            },
+            "message": {
+              "type": "string",
+              "x-ms-summary": "Error Message",
+              "description": "What went wrong, for a developer."
+            },
+            "status": {
+              "type": "string",
+              "x-ms-summary": "Error Status",
+              "description": "The kind of error.",
+              "enum": [
+                "INVALID_ARGUMENT",
+                "PERMISSION_DENIED",
+                "RESOURCE_EXHAUSTED",
+                "INTERNAL"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "securityDefinitions": {
+    "api_key": {
+      "type": "apiKey",
+      "in": "header",
+      "name": "X-Api-Key"
+    }
+  },
+  "security": [
+    {
+      "api_key": []
+    }
+  ],
+  "x-ms-connector-metadata": [
+    {
+      "propertyName": "Website",
+      "propertyValue": "https://ruas.xoa.dev/"
+    },
+    {
+      "propertyName": "Privacy policy",
+      "propertyValue": "https://ruas.xoa.dev/condiciones/"
+    },
+    {
+      "propertyName": "Categories",
+      "propertyValue": "Data;Sales and CRM"
+    }
+  ]
+}

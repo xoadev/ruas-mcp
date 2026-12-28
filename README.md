@@ -4,8 +4,8 @@
 official form, with its postal code and its point on the map, and says what to check in it. It works
 from official sources, in the languages of Spain.
 
-This repository explains how to connect it to AI agents and to n8n. rúas is a hosted service: there
-is nothing to install, and its code is not here.
+This repository explains how to connect it to AI agents, to n8n and to Power Platform. rúas is a
+hosted service: there is nothing to install, and its code is not here.
 
 ## Connect your agent
 
@@ -92,6 +92,11 @@ With a key in the `RUAS_API_KEY` environment variable, add this next to `url`:
 workflow that checks the addresses in a Google Sheet, writes the result in each row and copies to
 another tab the ones a person has to confirm or fix. Import it into n8n and follow the note on its
 canvas.
+
+## Power Automate and Copilot Studio
+
+[`power-platform/`](power-platform/readme.md) has the definition of a connector that validates and
+geocodes addresses. It is not in Microsoft's catalogue yet, nor tested on Power Platform.
 
 ## Documentation
 
